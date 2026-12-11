@@ -1,0 +1,36 @@
+# AskuGenerator — Методология и калибровка
+
+**Версия:** 1.2
+**Дата:** 21 сентября 2026
+**Автор:** Яника Побегайло
+**Статус:** рабочий документ, подготовлен к публикации
+
+---
+
+## 1. Источники данных
+
+### 1.1. Основной источник
+
+**Howells, W.W. (1973).** *Cranial Variation in Man: A Study by Multivariate Analysis of Patterns of Difference Among Recent Human Populations.* Papers of the Peabody Museum of Archaeology and Ethnology, Harvard University, Vol. 67.
+
+- **Лицензия:** Public Domain
+- **Источник:** University of Tennessee, Knoxville — https://web.utk.edu/~auerbach/HOWL.htm
+- **Файл:** `Howell.xls`
+- **Объём:** 2524 черепа, 30 популяций, 82 измерения
+- **Использовано в проекте:** мужские черепа (Sex = M), **n = 1368**, 10 популяций
+
+### 1.2. Дополнительные источники
+
+- **Martin, R. (1928).** *Lehrbuch der Anthropologie in systematischer Darstellung.* Jena: Gustav Fischer. — классификация Cephalic Index.
+- **Garson, J.G. (1886).** *The Frankfort Craniometric Agreement.* Journal of the Anthropological Institute of Great Britain and Ireland, 15, 64–83. — историческая основа лицевого индекса.
+- **Wilder, H.H. (1920).** *A Laboratory Manual of Anthropometry.* Philadelphia: P. Blakiston's Son & Co. — классификация **upper facial index** (NPH/ZYB). Пороги euryene/mesene/leptene: 45/50/55/60.
+- **Байесовский анализ:** PyMC + ArviZ — не потребовался, т.к. все 10 популяций имеют n ≥ 30.
+
+---
+
+## 2. Методология
+
+### 2.1. Фильтрация
+
+```python
+df_m = df[df['Sex'] == 'M']  # только мужские черепа

@@ -1,0 +1,1828 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>AskuGenerator — Skull Archetype Generator</title>
+
+<!--
+  ═══════════════════════════════════════════════════════════════
+  GDPR NOTE (Frigo, v1.2 audit)
+  ───────────────────────────────────────────────────────────────
+  CURRENT: Three.js loaded from jsDelivr CDN → IP transmitted.
+  Disclosed in Privacy Policy §4, but disclosure ≠ legal basis.
+
+  ═══ MIGRATION TO LOCAL (recommended, 15 min) ═══
+  1. Download from https://cdn.jsdelivr.net/npm/three@0.160.0/:
+       build/three.module.js
+       examples/jsm/controls/OrbitControls.js
+       examples/jsm/loaders/GLTFLoader.js
+       examples/jsm/exporters/GLTFExporter.js
+  2. Place in /libs/three/ preserving folder structure.
+  3. Replace importmap below with:
+       "three": "./libs/three/three.module.js",
+       "three/addons/": "./libs/three/examples/jsm/"
+  4. Update Privacy §2 and §4 (remove jsDelivr mention).
+  ═══════════════════════════════════════════════════════════════
+-->
+
+<style>
+/* ═══ LOCAL FONTS — hosted on own domain ═══ */
+@font-face {
+    font-family: 'MedievalSharp';
+    src: url('fonts/medievalsharp-v28-latin-regular.woff2') format('woff2');
+    font-weight: 400;
+    font-style: normal;
+    font-display: swap;
+}
+@font-face {
+    font-family: 'Cormorant Garamond';
+    src: url('fonts/cormorant-garamond-v21-latin-regular.woff2') format('woff2');
+    font-weight: 400;
+    font-style: normal;
+    font-display: swap;
+}
+
+:root {
+    --bg-page: #0a0807;
+    --bg-panel: #100c0a;
+    --bg-element: #1a1410;
+    --bg-element-hover: #1f1410;
+    --border-default: #2a1f18;
+    --border-hover: #3a4a5a;
+    --border-active: #5a7a9a;
+    --text-primary: #dac09a;
+    --text-secondary: #a08a78;
+    --text-muted: #6a5a4a;
+    --text-footer: #8a7a6a;
+
+    --accent: #5a7a9a;
+    --accent-glow: rgba(90, 122, 154, 0.35);
+    --accent-glow-soft: rgba(90, 122, 154, 0.25);
+
+    --artistic: #b8552a;
+    --artistic-glow: rgba(184, 85, 42, 0.3);
+
+    --radius-sm: 4px;
+    --radius-md: 8px;
+    --radius-lg: 12px;
+    --shadow-active: 0 0 20px var(--accent-glow-soft);
+    --transition-slider: 200ms ease-in-out;
+    --transition-button: 150ms ease;
+    --transition-page: 600ms ease;
+    --font-display: 'MedievalSharp', 'Cormorant Garamond', serif;
+    --font-body: 'Cormorant Garamond', 'EB Garamond', serif;
+    --space-1: 4px;  --space-2: 8px;   --space-3: 12px;
+    --space-4: 16px; --space-5: 24px;  --space-6: 32px;
+    --space-7: 48px; --space-8: 64px;
+
+    --arch-hunter:        #c8862a;
+    --arch-survivor:      #6a8a4a;
+    --arch-wanderer:      #5a7a9a;
+    --arch-cultist:       #8a4a7a;
+    --arch-knight:        #8a8a9a;
+    --arch-shaman:        #7a8a5a;
+    --arch-warden:        #6a6a8a;
+    --arch-sage:          #5a8a9a;
+    --arch-firstborn:     #9a8a5a;
+    --arch-warlock:       #8a2a2a;
+    --arch-hermit:        #4a6a5a;
+    --arch-drifter:       #7a6a4a;
+    --arch-archer:        #4a7a5a;
+    --arch-berserker:     #8a4a2a;
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+    width: 100%; height: 100%;
+    background: var(--bg-page);
+    color: var(--text-primary);
+    font-family: var(--font-body);
+    overflow: hidden;
+}
+body { opacity: 0; transition: opacity var(--transition-page); }
+body.loaded { opacity: 1; }
+
+body::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 9999;
+    opacity: 0.045;
+    mix-blend-mode: overlay;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.65  0 0 0 0 0.78  0 0 0 0 0.95  0 0 0 0.6 0'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>");
+}
+
+.app { display: grid; grid-template-rows: auto 64px 1fr 56px 148px; height: 100vh; }
+
+.cursor-glow {
+    position: fixed;
+    width: 220px; height: 220px;
+    border-radius: 50%;
+    pointer-events: none;
+    z-index: 9998;
+    background: radial-gradient(circle, rgba(90, 122, 154, 0.07) 0%, transparent 70%);
+    transform: translate(-50%, -50%);
+    transition: opacity 300ms ease;
+    opacity: 0;
+    mix-blend-mode: screen;
+}
+.cursor-glow.active { opacity: 1; }
+
+.terms-banner {
+    display: none;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 8px var(--space-5);
+    background: var(--bg-element);
+    border-bottom: 1px solid var(--border-default);
+    font-size: 13px;
+    color: var(--text-secondary);
+}
+.terms-banner.visible { display: flex; }
+.terms-banner a {
+    color: var(--text-primary);
+    text-decoration: none;
+    border-bottom: 1px solid var(--border-hover);
+    transition: all var(--transition-button);
+    cursor: pointer;
+}
+.terms-banner a:hover { color: var(--accent); border-bottom-color: var(--accent); }
+.terms-banner__accept {
+    margin-left: var(--space-3);
+    height: 26px;
+    padding: 0 var(--space-3);
+    background: transparent;
+    border: 1px solid var(--border-default);
+    border-radius: var(--radius-sm);
+    color: var(--text-primary);
+    font-family: var(--font-body);
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    cursor: pointer;
+    transition: all var(--transition-button);
+}
+.terms-banner__accept:hover { border-color: var(--border-active); box-shadow: 0 0 12px var(--accent-glow); }
+
+.header {
+    display: flex; align-items: center;
+    padding: 0 var(--space-6);
+    border-bottom: 1px solid var(--border-default);
+    gap: var(--space-4);
+    position: relative;
+}
+.header-title-block { display: flex; flex-direction: column; justify-content: center; flex: 1; }
+.header h1 {
+    font-family: var(--font-display);
+    font-size: 28px; font-weight: 400;
+    line-height: 1.15; letter-spacing: 1.5px;
+}
+.header h1 span { color: var(--accent); }
+.header .subtitle { font-size: 13px; font-weight: 300; color: var(--text-secondary); letter-spacing: 1px; }
+
+.header-about-btn {
+    width: 40px; height: 40px;
+    border-radius: 50%;
+    border: 1px solid var(--border-default);
+    background: transparent;
+    color: var(--accent);
+    font-family: var(--font-display);
+    font-size: 22px;
+    font-weight: 400;
+    line-height: 1;
+    padding: 0 0 4px 0;
+    cursor: pointer;
+    transition: all var(--transition-button);
+    display: flex; align-items: center; justify-content: center;
+}
+.header-about-btn:hover {
+    border-color: var(--accent);
+    color: #8aa8c5;
+    box-shadow: 0 0 14px var(--accent-glow);
+}
+
+.main {
+    display: grid;
+    grid-template-columns: minmax(720px, 3fr) minmax(480px, 2fr);
+    min-height: 0; overflow: hidden;
+}
+
+.viewport { position: relative; min-height: 0; overflow: hidden; cursor: crosshair; }
+
+.viewport-canvas-wrap {
+    position: relative; width: 100%; height: 100%;
+    background:
+        radial-gradient(circle at 25% 15%, rgba(60, 80, 110, 0.10) 0%, transparent 45%),
+        radial-gradient(circle at 50% 45%, #1a1410 0%, #0a0807 78%);
+    overflow: hidden;
+    border-right: 1px solid var(--border-default);
+}
+
+.viewport-canvas-wrap::before {
+    content: '';
+    position: absolute; inset: 12px;
+    pointer-events: none;
+    z-index: 4;
+    background:
+        linear-gradient(to right, var(--accent) 0, var(--accent) 14px, transparent 14px) top left / 14px 1px no-repeat,
+        linear-gradient(to bottom, var(--accent) 0, var(--accent) 14px, transparent 14px) top left / 1px 14px no-repeat,
+        linear-gradient(to left, var(--accent) 0, var(--accent) 14px, transparent 14px) top right / 14px 1px no-repeat,
+        linear-gradient(to bottom, var(--accent) 0, var(--accent) 14px, transparent 14px) top right / 1px 14px no-repeat,
+        linear-gradient(to right, var(--accent) 0, var(--accent) 14px, transparent 14px) bottom left / 14px 1px no-repeat,
+        linear-gradient(to top, var(--accent) 0, var(--accent) 14px, transparent 14px) bottom left / 1px 14px no-repeat,
+        linear-gradient(to left, var(--accent) 0, var(--accent) 14px, transparent 14px) bottom right / 14px 1px no-repeat,
+        linear-gradient(to top, var(--accent) 0, var(--accent) 14px, transparent 14px) bottom right / 1px 14px no-repeat;
+    opacity: 0.55;
+}
+
+.viewport-canvas-wrap::after {
+    content: '';
+    position: absolute; inset: 0;
+    pointer-events: none;
+    z-index: 5;
+    box-shadow:
+        inset 0 0 240px rgba(0, 0, 0, 0.98),
+        inset 0 0 80px rgba(0, 0, 0, 0.75);
+    transition: box-shadow 400ms ease;
+}
+
+.viewport-canvas-wrap.flash::after {
+    box-shadow:
+        inset 0 0 240px rgba(0, 0, 0, 0.98),
+        inset 0 0 80px rgba(0, 0, 0, 0.75),
+        inset 0 0 300px var(--flash-color, var(--accent-glow));
+}
+
+.viewport-glass {
+    position: absolute;
+    inset: 8px;
+    border: 1px solid var(--border-default);
+    border-radius: 4px;
+    pointer-events: none;
+    z-index: 6;
+    opacity: 0.5;
+}
+
+#three-canvas { width: 100%; height: 100%; display: block; position: relative; z-index: 1; }
+
+.viewport-hint {
+    position: absolute; bottom: var(--space-5); left: var(--space-5);
+    font-size: 12px; color: var(--text-muted); letter-spacing: 1px;
+    pointer-events: none; opacity: 0; transition: opacity 0.3s;
+    z-index: 7;
+}
+.viewport-canvas-wrap:hover .viewport-hint { opacity: 1; }
+
+.viewport-loading {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    background: rgba(10, 8, 7, 0.94);
+    gap: var(--space-4); z-index: 10; transition: opacity 0.4s;
+}
+.viewport-loading.hidden { opacity: 0; pointer-events: none; }
+
+.loading-asku {
+    font-family: var(--font-display);
+    font-size: 42px;
+    font-weight: 400;
+    letter-spacing: 12px;
+    color: var(--accent);
+    text-shadow:
+        0 0 20px var(--accent-glow),
+        0 0 40px var(--accent-glow-soft);
+    animation: askuPulse 1.6s ease-in-out infinite;
+    padding-left: 12px;
+}
+@keyframes askuPulse {
+    0%, 100% { opacity: 0.35; transform: scale(0.96); }
+    50% { opacity: 1; transform: scale(1); }
+}
+
+.loading-text {
+    font-size: 13px;
+    color: var(--text-secondary);
+    letter-spacing: 4px;
+    text-transform: uppercase;
+}
+
+.sidebar {
+    background: var(--bg-panel);
+    display: flex; flex-direction: column;
+    min-height: 0; overflow: hidden;
+    box-shadow: -20px 0 60px rgba(0, 0, 0, 0.65);
+}
+.sidebar-scroll { flex: 1; overflow-y: auto; padding: var(--space-5); }
+.sidebar-scroll::-webkit-scrollbar { width: 4px; }
+.sidebar-scroll::-webkit-scrollbar-thumb { background: var(--border-default); border-radius: 2px; }
+
+.section-label {
+    font-size: 11px; letter-spacing: 5px;
+    color: var(--text-primary);
+    text-shadow:
+        0 1px 0 rgba(0, 0, 0, 0.9),
+        0 -1px 0 rgba(218, 192, 154, 0.08),
+        0 0 14px rgba(218, 192, 154, 0.4);
+    text-transform: uppercase;
+    margin-bottom: var(--space-3);
+    padding-bottom: var(--space-2);
+    font-weight: 400;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    position: relative;
+    cursor: default;
+}
+.section-label::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: linear-gradient(to right,
+        var(--border-default) 0%,
+        var(--border-default) 45%,
+        transparent 50%,
+        var(--border-default) 55%,
+        var(--border-default) 100%);
+    margin-left: 4px;
+    opacity: 0.7;
+}
+
+.section-divider {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 28px 0 20px;
+}
+.section-divider::before {
+    content: '';
+    width: 100%;
+    height: 1px;
+    background: linear-gradient(to right, transparent, var(--border-default), transparent);
+    opacity: 0.7;
+}
+
+.slider { margin-bottom: var(--space-4); }
+.slider-head {
+    display: flex; justify-content: space-between;
+    align-items: baseline; gap: var(--space-2); margin-bottom: 6px;
+}
+.slider-label {
+    display: flex; align-items: center; gap: 0;
+    font-size: 15px; font-weight: 600; color: var(--text-primary);
+    letter-spacing: 0.5px; flex: 1; min-width: 0;
+}
+.slider-label svg { flex-shrink: 0; margin-right: 8px; }
+
+.slider-value {
+    font-size: 16px; color: var(--text-primary);
+    font-weight: 400; white-space: nowrap; text-align: right;
+    font-variant-numeric: tabular-nums;
+    text-shadow:
+        0 1px 0 rgba(0, 0, 0, 0.85),
+        0 -1px 0 rgba(218, 192, 154, 0.06);
+    transition: color 300ms ease;
+}
+.slider-value .term { color: var(--text-secondary); font-size: 15px; transition: color 300ms ease; }
+.slider-value .artistic-asterisk { color: var(--artistic); margin-left: 1px; }
+
+.slider.dragging .slider-value { color: #ffffff; }
+.slider.dragging .slider-value .term { color: var(--text-primary); }
+
+.slider-track { position: relative; height: 14px; }
+.slider-track::before {
+    content: '';
+    position: absolute;
+    top: 50%; left: 0; right: 0;
+    height: 1px;
+    transform: translateY(-50%);
+    background:
+        linear-gradient(to right,
+            var(--text-muted) 0, var(--text-muted) 1px,
+            transparent 1px, transparent calc(25% - 1px),
+            var(--text-muted) calc(25% - 1px), var(--text-muted) 25%,
+            transparent 25%, transparent calc(50% - 1px),
+            var(--text-muted) calc(50% - 1px), var(--text-muted) 50%,
+            transparent 50%, transparent calc(75% - 1px),
+            var(--text-muted) calc(75% - 1px), var(--text-muted) 75%,
+            transparent 75%, transparent calc(100% - 1px),
+            var(--text-muted) calc(100% - 1px), var(--text-muted) 100%
+        );
+    opacity: 0.35;
+    pointer-events: none;
+    z-index: 0;
+}
+.slider-track input[type=range] {
+    position: relative; z-index: 1;
+    width: 100%;
+    appearance: none; -webkit-appearance: none;
+    background: transparent;
+    height: 14px;
+    cursor: pointer;
+    outline: none;
+}
+.slider-track input[type=range]::-webkit-slider-runnable-track {
+    height: 1px; background: var(--border-default);
+    border-radius: 1px; transition: background var(--transition-slider);
+}
+.slider-track input[type=range]:hover::-webkit-slider-runnable-track { background: var(--accent); }
+.slider-track input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none;
+    width: 11px; height: 11px; border-radius: 50%;
+    background: #dac09a; margin-top: -5.5px;
+    box-shadow: 0 0 8px rgba(218, 192, 154, 0.55), 0 0 3px rgba(90, 122, 154, 0.45);
+    transition: all var(--transition-slider); cursor: pointer;
+}
+.slider-track input[type=range]:hover::-webkit-slider-thumb {
+    background: #ffffff;
+    box-shadow: 0 0 14px rgba(218, 192, 154, 0.9), 0 0 6px var(--accent);
+}
+.slider-track input[type=range]:active::-webkit-slider-thumb {
+    background: #ffffff;
+    box-shadow:
+        0 0 24px rgba(255, 255, 255, 0.9),
+        0 0 14px var(--accent),
+        0 0 32px var(--accent-glow);
+    transform: scale(1.15);
+}
+.slider-track input[type=range]:focus-visible {
+    outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px;
+}
+.slider-track input[type=range]::-moz-range-track {
+    height: 1px; background: var(--border-default); border-radius: 1px;
+}
+.slider-track input[type=range]::-moz-range-thumb {
+    width: 11px; height: 11px; border-radius: 50%;
+    background: #dac09a; border: none;
+    box-shadow: 0 0 8px rgba(218, 192, 154, 0.55), 0 0 3px rgba(90, 122, 154, 0.45);
+    cursor: pointer; transition: all var(--transition-slider);
+}
+.slider-track input[type=range]:hover::-moz-range-thumb {
+    background: #ffffff;
+    box-shadow: 0 0 14px rgba(218, 192, 154, 0.9), 0 0 6px var(--accent);
+}
+.slider-track input[type=range]:active::-moz-range-thumb {
+    background: #ffffff;
+    box-shadow:
+        0 0 24px rgba(255, 255, 255, 0.9),
+        0 0 14px var(--accent),
+        0 0 32px var(--accent-glow);
+}
+
+.presets {
+    display: grid; grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+    margin-bottom: var(--space-3);
+}
+.preset {
+    background: var(--bg-element);
+    border: 1px solid var(--border-default);
+    border-radius: var(--radius-md);
+    padding: var(--space-3);
+    font-family: var(--font-body); font-size: 13px; font-weight: 600;
+    color: var(--text-primary); cursor: pointer; text-align: center;
+    text-transform: uppercase; letter-spacing: 1.5px;
+    transition: all var(--transition-button);
+    min-height: 44px; display: flex; align-items: center; justify-content: center;
+    line-height: 1.15;
+    position: relative;
+    overflow: hidden;
+    user-select: none;
+}
+.preset .ripple {
+    position: absolute; border-radius: 50%;
+    background: currentColor;
+    transform: scale(0);
+    animation: rippleAnim 600ms ease-out;
+    pointer-events: none; opacity: 0.35;
+}
+@keyframes rippleAnim { to { transform: scale(4); opacity: 0; } }
+.preset:hover { background: var(--bg-element-hover); border-color: var(--border-hover); }
+.preset:focus { outline: none; }
+.preset:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.preset.active { background: var(--bg-element-hover); }
+.preset.active[data-key="hunter"] { border-color: var(--arch-hunter); box-shadow: 0 0 24px rgba(200, 134, 42, 0.4); color: var(--arch-hunter); }
+.preset.active[data-key="survivor"] { border-color: var(--arch-survivor); box-shadow: 0 0 24px rgba(106, 138, 74, 0.4); color: var(--arch-survivor); }
+.preset.active[data-key="wanderer"] { border-color: var(--arch-wanderer); box-shadow: 0 0 24px rgba(90, 122, 154, 0.5); color: var(--arch-wanderer); }
+.preset.active[data-key="cultist"] { border-color: var(--arch-cultist); box-shadow: 0 0 24px rgba(138, 74, 122, 0.4); color: var(--arch-cultist); }
+.preset.active[data-key="knight"] { border-color: var(--arch-knight); box-shadow: 0 0 24px rgba(138, 138, 154, 0.4); color: var(--arch-knight); }
+.preset.active[data-key="shaman"] { border-color: var(--arch-shaman); box-shadow: 0 0 24px rgba(122, 138, 90, 0.4); color: var(--arch-shaman); }
+.preset.active[data-key="warden"] { border-color: var(--arch-warden); box-shadow: 0 0 24px rgba(106, 106, 138, 0.4); color: var(--arch-warden); }
+.preset.active[data-key="sage"] { border-color: var(--arch-sage); box-shadow: 0 0 24px rgba(90, 138, 154, 0.4); color: var(--arch-sage); }
+.preset.active[data-key="firstborn"] { border-color: var(--arch-firstborn); box-shadow: 0 0 24px rgba(154, 138, 90, 0.4); color: var(--arch-firstborn); }
+.preset.active[data-key="warlock"] { border-color: var(--arch-warlock); box-shadow: 0 0 24px rgba(138, 42, 42, 0.4); color: var(--arch-warlock); }
+.preset.active[data-key="hermit"] { border-color: var(--arch-hermit); box-shadow: 0 0 24px rgba(74, 106, 90, 0.4); color: var(--arch-hermit); }
+.preset.active[data-key="drifter"] { border-color: var(--arch-drifter); box-shadow: 0 0 24px rgba(122, 106, 74, 0.4); color: var(--arch-drifter); }
+.preset.active[data-key="archer"] { border-color: var(--arch-archer); box-shadow: 0 0 24px rgba(74, 122, 90, 0.4); color: var(--arch-archer); }
+.preset.active[data-key="berserker"] { border-color: var(--arch-berserker); box-shadow: 0 0 24px rgba(138, 74, 42, 0.4); color: var(--arch-berserker); }
+
+.action-bar {
+    display: flex; align-items: center;
+    padding: var(--space-2) var(--space-6); gap: var(--space-2);
+    border-top: 1px solid var(--border-default);
+    background: var(--bg-panel);
+    box-shadow: 0 -20px 60px rgba(0, 0, 0, 0.6);
+}
+.action-btn {
+    height: 40px; padding: 0 var(--space-5);
+    background: transparent; border: 1px solid var(--border-default);
+    border-radius: var(--radius-md);
+    color: var(--text-primary);
+    font-family: var(--font-body); font-size: 13px; font-weight: 600;
+    text-transform: uppercase; letter-spacing: 1.5px;
+    cursor: pointer; transition: all var(--transition-button);
+    display: inline-flex; align-items: center; gap: var(--space-2);
+}
+.action-btn:hover { background: var(--bg-element); border-color: var(--accent); }
+.action-btn:active {
+    background: var(--bg-element-hover); border-color: var(--accent);
+    box-shadow: var(--shadow-active);
+}
+.action-btn.loading { pointer-events: none; opacity: 0.6; }
+.action-btn .btn-spinner {
+    width: 12px; height: 12px; border-radius: 50%;
+    border: 2px solid var(--border-default);
+    border-top-color: var(--accent);
+    animation: spin 800ms linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+.action-btn--secondary {
+    color: var(--text-muted);
+    border-color: var(--border-default);
+}
+.action-btn--secondary:hover {
+    color: var(--text-primary);
+    background: var(--bg-element);
+    border-color: var(--accent);
+}
+.action-bar__spacer { flex: 1; }
+
+.action-bar__note {
+    font-size: 22px;
+    font-weight: 400;
+    color: var(--text-secondary);
+    letter-spacing: 1px;
+    white-space: nowrap;
+    text-shadow:
+        0 1px 0 rgba(0, 0, 0, 0.9),
+        0 0 14px rgba(218, 192, 154, 0.15);
+}
+.action-bar__note .artistic-asterisk { color: var(--artistic); }
+
+.footer {
+    display: flex; flex-direction: column;
+    justify-content: center;
+    padding: var(--space-3) var(--space-6);
+    border-top: 1px solid var(--border-default);
+    background: var(--bg-panel);
+    font-family: var(--font-body);
+    font-size: 15px;
+    font-weight: 300;
+    color: var(--text-footer);
+    gap: 4px;
+}
+.footer__row { display: flex; align-items: center; gap: 10px; }
+
+.footer__brand { font-size: 14px; letter-spacing: 2px; }
+.footer__brand span { color: var(--accent); }
+.footer__author { font-size: 15px; }
+.footer__author a {
+    color: var(--text-footer); text-decoration: none;
+    transition: color var(--transition-button);
+}
+.footer__author a:hover { color: var(--text-primary); }
+.footer__license { font-size: 14px; opacity: 0.9; }
+
+.footer__legal {
+    display: flex; gap: 8px; align-items: center;
+    font-size: 14px; color: var(--text-footer); margin-top: 2px;
+}
+.footer__legal a {
+    color: var(--text-footer); text-decoration: none;
+    border-bottom: 1px solid transparent;
+    transition: all var(--transition-button);
+    cursor: pointer;
+}
+.footer__legal a:hover { color: var(--text-primary); border-bottom-color: var(--text-primary); }
+.footer__legal .dot { color: var(--text-muted); opacity: 0.5; }
+
+.footer__signature {
+    align-self: center;
+    font-family: var(--font-display);
+    font-size: 22px;
+    font-weight: 400;
+    letter-spacing: 16px;
+    color: var(--accent);
+    text-shadow:
+        0 0 14px var(--accent-glow),
+        0 0 6px var(--accent);
+    padding-left: 16px;
+    margin-top: 6px;
+    user-select: none;
+}
+
+.modal {
+    position: fixed; inset: 0;
+    background: rgba(0, 0, 0, 0.78);
+    display: none; align-items: center; justify-content: center;
+    z-index: 100; padding: var(--space-4);
+}
+.modal.open { display: flex; }
+.modal-box {
+    background: var(--bg-panel);
+    border: 1px solid var(--border-default);
+    border-radius: var(--radius-md);
+    padding: var(--space-7);
+    width: 100%; max-width: 640px; max-height: 90vh;
+    overflow-y: auto; box-shadow: 0 0 80px rgba(0, 0, 0, 0.9);
+    animation: modalIn 220ms cubic-bezier(0.2, 0.9, 0.3, 1.1);
+}
+@keyframes modalIn {
+    from { opacity: 0; transform: scale(0.94) translateY(8px); }
+    to { opacity: 1; transform: scale(1) translateY(0); }
+}
+.modal-title {
+    font-family: var(--font-display); font-size: 30px;
+    font-weight: 400; letter-spacing: 2.5px; margin-bottom: var(--space-2);
+}
+.modal-sub {
+    font-size: 13px; font-weight: 300; color: var(--text-secondary);
+    letter-spacing: 4px; text-transform: uppercase; margin-bottom: var(--space-5);
+}
+.modal-body { font-size: 17px; line-height: 1.65; color: var(--text-secondary); }
+.modal-body p { margin-bottom: var(--space-3); }
+.modal-body strong { color: var(--text-primary); font-weight: 600; }
+.modal-body em { font-style: italic; color: var(--text-primary); }
+.modal-body .small { font-size: 14px; color: var(--text-muted); line-height: 1.6; }
+.modal-body .accent {
+    color: var(--accent); font-size: 15px;
+    margin: var(--space-4) 0; padding: var(--space-3) var(--space-4);
+    border-left: 3px solid var(--accent);
+    background: rgba(90, 122, 154, 0.08);
+    border-radius: var(--radius-sm);
+    line-height: 1.6;
+}
+.modal-body .accent strong { color: var(--accent); }
+.modal-body a {
+    color: var(--text-primary); text-decoration: none;
+    border-bottom: 1px dotted var(--text-muted);
+    transition: all var(--transition-button);
+    cursor: pointer;
+}
+.modal-body a:hover { color: var(--accent); border-bottom-color: var(--accent); }
+.modal-body hr {
+    border: none; border-top: 1px solid var(--border-default);
+    margin: var(--space-4) 0; opacity: 0.5;
+}
+.modal-body h3 {
+    font-family: var(--font-body); font-size: 14px; font-weight: 600;
+    color: var(--text-primary); text-transform: uppercase;
+    letter-spacing: 3px;
+    margin-top: var(--space-4); margin-bottom: var(--space-2);
+}
+.modal-body ul { list-style: none; padding-left: var(--space-4); }
+.modal-body li { margin-bottom: 6px; position: relative; }
+.modal-body li::before {
+    content: '·'; position: absolute; left: -12px; color: var(--accent);
+}
+.modal-actions { display: flex; gap: var(--space-2); margin-top: var(--space-5); }
+.modal-actions .btn {
+    flex: 1; height: 48px; border-radius: var(--radius-md);
+    border: 1px solid var(--border-default);
+    background: transparent; color: var(--text-secondary);
+    font-family: var(--font-body); font-size: 14px; font-weight: 600;
+    text-transform: uppercase; letter-spacing: 2px;
+    cursor: pointer; transition: all var(--transition-button);
+}
+.modal-actions .btn:hover { border-color: var(--accent); color: var(--text-primary); }
+
+.tooltip-anchor { position: relative; display: inline-flex; align-items: center; }
+.tooltip-text {
+    position: absolute;
+    bottom: calc(100% + 8px);
+    left: 0;
+    background: var(--bg-element);
+    border: 1px solid var(--border-default);
+    border-radius: var(--radius-sm);
+    padding: 8px 12px;
+    font-size: 12px;
+    font-weight: 400;
+    color: var(--text-primary);
+    line-height: 1.5;
+    white-space: pre-line;
+    max-width: 280px;
+    width: max-content;
+    letter-spacing: 0.3px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 200ms ease 350ms;
+    z-index: 200;
+}
+.tooltip-anchor:hover .tooltip-text { opacity: 1; }
+
+@media (max-width: 1280px) {
+    .main { grid-template-columns: 1fr; grid-template-rows: 50vh 1fr; }
+    .viewport-canvas-wrap { border-right: none; border-bottom: 1px solid var(--border-default); }
+}
+.mobile-block {
+    display: none; flex-direction: column;
+    align-items: center; justify-content: center;
+    height: 100vh; padding: var(--space-6);
+    text-align: center; gap: var(--space-4);
+}
+.mobile-block h1 {
+    font-family: var(--font-display); font-size: 22px; letter-spacing: 3px;
+}
+.mobile-block h1 span { color: var(--accent); }
+.mobile-block p { font-size: 16px; color: var(--text-secondary); max-width: 400px; line-height: 1.6; }
+.mobile-block button {
+    height: 44px; padding: 0 var(--space-6);
+    background: var(--accent); border: none;
+    border-radius: var(--radius-md);
+    color: #fff; font-family: var(--font-body);
+    font-size: 13px; font-weight: 600;
+    text-transform: uppercase; letter-spacing: 2px; cursor: pointer;
+}
+@media (max-width: 768px) {
+    .app { display: none; }
+    .mobile-block { display: flex; }
+}
+</style>
+</head>
+<body>
+
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none">
+    <symbol id="icon-crosshair" viewBox="0 0 16 16">
+        <circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.5"/>
+        <line x1="8" y1="1" x2="8" y2="15" stroke="currentColor" stroke-width="1.5"/>
+        <line x1="1" y1="8" x2="15" y2="8" stroke="currentColor" stroke-width="1.5"/>
+    </symbol>
+</svg>
+
+<div class="cursor-glow" id="cursor-glow"></div>
+
+<div class="mobile-block" id="mobile-block">
+    <h1>Asku<span>Generator</span></h1>
+    <p>This tool works best on desktop.<br>Please open on a larger screen.</p>
+    <button onclick="document.getElementById('mobile-block').style.display='none';document.getElementById('app').style.display='grid';document.body.classList.add('loaded');">
+        Continue anyway
+    </button>
+</div>
+
+<div class="app" id="app">
+
+    <div class="terms-banner" id="terms-banner">
+        <span>By using this tool you agree to our</span>
+        <a href="#" role="button" onclick="openModal('modal-terms');return false;">Terms of Use</a>
+        <span>and</span>
+        <a href="#" role="button" onclick="openModal('modal-privacy');return false;">Privacy Policy</a>
+        <button class="terms-banner__accept" id="terms-accept" aria-label="Accept terms and conditions">Accept</button>
+    </div>
+
+    <header class="header">
+        <div class="header-title-block">
+            <h1>Asku<span>Generator</span></h1>
+            <div class="subtitle">Parametric craniometric tool for concept artists</div>
+        </div>
+        <button class="header-about-btn" id="btn-about" aria-label="About">A</button>
+    </header>
+
+    <main class="main">
+        <section class="viewport" id="viewport">
+            <div class="viewport-canvas-wrap" id="viewport-wrap">
+                <canvas id="three-canvas"></canvas>
+                <div class="viewport-glass"></div>
+                <div class="viewport-hint">Drag to rotate · Scroll to zoom</div>
+                <div class="viewport-loading" id="viewport-loading">
+                    <div class="loading-asku">ASKU</div>
+                    <div class="loading-text" id="loading-text">Loading model</div>
+                </div>
+            </div>
+        </section>
+
+        <aside class="sidebar">
+            <div class="sidebar-scroll">
+                <div class="section-label">Craniometric Sliders</div>
+                <div id="sliders"></div>
+
+                <div class="section-divider"></div>
+
+                <div class="section-label">Presets</div>
+                <div class="presets" id="presets"></div>
+            </div>
+        </aside>
+    </main>
+
+    <div class="action-bar">
+        <button class="action-btn" id="btn-export-png">Export PNG</button>
+        <button class="action-btn" id="btn-export-glb">Export GLB</button>
+        <button class="action-btn" id="btn-save-preset">Save Preset</button>
+        <button class="action-btn action-btn--secondary" id="btn-reset-all">Reset All</button>
+        <div class="action-bar__spacer"></div>
+        <div class="action-bar__note">
+            <span class="artistic-asterisk">*</span> Artistic estimate, not from Howells 1973
+        </div>
+    </div>
+
+    <footer class="footer">
+        <div class="footer__row">
+            <p class="footer__brand">Asku<span>Generator</span> · 2027 ·</p>
+        </div>
+        <div class="footer__row">
+            <p class="footer__author">
+                by artist Yanika Pobegailo ·
+                <a href="mailto:yanikapobegailo@gmail.com">yanikapobegailo@gmail.com</a>
+            </p>
+        </div>
+        <div class="footer__row">
+            <p class="footer__license">
+                Based on Howells (1973) & Pietrusewsky Craniometric Data · n=1368 (M)
+            </p>
+        </div>
+        <div class="footer__row footer__legal">
+            <a href="#" role="button" onclick="openModal('modal-terms');return false;">Terms of Use</a>
+            <span class="dot">·</span>
+            <a href="#" role="button" onclick="openModal('modal-privacy');return false;">Privacy Policy</a>
+            <span class="dot">·</span>
+            <a href="#" role="button" onclick="openModal('modal-about');return false;">Licenses</a>
+        </div>
+
+        <div class="footer__signature" aria-label="ASKU">ASKU</div>
+    </footer>
+</div>
+
+<!-- ═══ ABOUT MODAL ═══ -->
+<div class="modal" id="modal-about">
+    <div class="modal-box">
+        <div class="modal-title">AskuGenerator</div>
+        <div class="modal-sub">Skull Archetype Generator · v1.2 · 2027</div>
+        <div class="modal-body">
+            <p><strong>by artist Yanika Pobegailo</strong></p>
+
+            <div class="accent">
+                5 parameters are calibrated against <strong>Howells 1973</strong><br>
+                (male subset, n=1368). 5 parameters are artistic estimates,<br>
+                with Brow Ridge anchored to GLS measurements.
+            </div>
+
+            <h3>Scientific Basis</h3>
+            <ul>
+                <li>Howells, W.W. (1973). <em>Cranial Variation in Man: A Study by Multivariate Analysis of Patterns of Difference Among Recent Human Populations</em>. Papers of the Peabody Museum of Archaeology and Ethnology, Harvard University, Vol. 67. Public Domain.
+                    <a href="https://web.utk.edu/~auerbach/HOWL.htm" target="_blank" rel="noopener">Data source (University of Tennessee) ↗</a>
+                </li>
+                <li>Pietrusewsky, M. (2010). <em>Craniometric Data Recorded by Michael Pietrusewsky</em>. Journal of Anthropological Sciences.</li>
+                <li>Classification thresholds follow:
+                    <ul>
+                        <li>Martin, R. (1928). <em>Lehrbuch der Anthropologie in systematischer Darstellung</em>. 2nd ed. Jena: Gustav Fischer.</li>
+                        <li>Garson, J.G. (1886). <em>The Frankfort Craniometric Agreement</em>. Journal of the Anthropological Institute of Great Britain and Ireland, 15, 64–83.</li>
+                        <li>Wilder, H.H. (1920). <em>A Laboratory Manual of Anthropometry</em>. Philadelphia: P. Blakiston's Son &amp; Co.</li>
+                    </ul>
+                </li>
+            </ul>
+
+            <h3>Methodology</h3>
+            <p class="small">
+                Full calibration methodology, Howells statistics (male subset, n=1368),
+                UI→real formulas, and classification thresholds — licensed under
+                <a href="#" role="button" onclick="closeModal('modal-about');openModal('modal-terms');return false;">AskuGenerator EULA</a>:<br>
+                <a href="asku_methodology_v1.2.md" target="_blank" rel="noopener">asku_methodology_v1.2.md</a>
+            </p>
+
+            <h3>Parameter Classification</h3>
+            <ul>
+                <li><strong>Scientific:</strong> Cephalic Index, Facial Index, Zygomatic Breadth, Nasal Breadth, Nasal Length — measured directly from Howells 1973.</li>
+                <li><strong>Artistic:</strong> Gonial Angle, Brow Ridge, Forehead Height, Orbital Depth, Chin — expert scales. Brow Ridge is anchored to GLS measurements.</li>
+            </ul>
+
+            <h3>Relationship to the Book</h3>
+            <p class="small">
+                The Application and the book «Концептуальный портрет: создание образа»
+                are two separate products created by the same author.
+            </p>
+            <ul class="small">
+                <li>The <strong>book</strong> is licensed to the public under
+                    <a href="https://creativecommons.org/licenses/by-nc/4.0/" target="_blank" rel="noopener">CC BY-NC 4.0</a>
+                    — for non-commercial use. Commercial licensing available on request.</li>
+                <li>The <strong>Application</strong> is licensed to end users under
+                    <a href="#" role="button" onclick="closeModal('modal-about');openModal('modal-terms');return false;">this EULA</a>
+                    — for personal and commercial use of the tool.</li>
+            </ul>
+            <p class="small">
+                These licenses are independent. Purchasing or using the Application
+                does not grant any rights to the book, and the book's license does
+                not grant any rights to the Application.
+            </p>
+
+            <h3>Built With</h3>
+            <ul>
+                <li>Skull 3D model — <a href="https://creativecommons.org/publicdomain/zero/1.0/" target="_blank" rel="noopener">CC0 1.0 — full text</a>, Wikimedia Commons</li>
+                <li>Three.js — <a href="https://github.com/mrdoob/three.js/blob/dev/LICENSE" target="_blank" rel="noopener">MIT License — full text</a></li>
+                <li>Howells Craniometric Data · 1973 · <a href="https://web.utk.edu/~auerbach/HOWL.htm" target="_blank" rel="noopener">Public Domain — source</a></li>
+                <li>Fonts: MedievalSharp &amp; Cormorant Garamond — <a href="https://openfontlicense.org" target="_blank" rel="noopener">SIL OFL 1.1 — full text</a></li>
+            </ul>
+
+            <hr>
+
+            <p class="small">
+                <strong>Deterministic:</strong> All deformations are mathematical shape keys —
+                no AI, ML, or neural networks.
+            </p>
+            <p class="small">
+                Legal: <a href="#" role="button" onclick="closeModal('modal-about');openModal('modal-terms');return false;">Terms of Use</a>
+                · <a href="#" role="button" onclick="closeModal('modal-about');openModal('modal-privacy');return false;">Privacy Policy</a>
+            </p>
+            <p class="small">
+                Contact: <a href="mailto:yanikapobegailo@gmail.com">yanikapobegailo@gmail.com</a>
+            </p>
+        </div>
+        <div class="modal-actions">
+            <button class="btn" onclick="closeModal('modal-about')">Close</button>
+        </div>
+    </div>
+</div>
+
+<!-- ═══ TERMS MODAL ═══ -->
+<div class="modal" id="modal-terms">
+    <div class="modal-box">
+        <div class="modal-title">Terms of Use</div>
+        <div class="modal-sub">End User License Agreement · v1.2 · 2027</div>
+        <div class="modal-body">
+            <p class="small"><strong>Last updated:</strong> 21 September 2026</p>
+            <hr>
+
+            <h3>§1. License Grant</h3>
+            <p class="small">
+                AskuGenerator ("Application") is licensed, not sold, to you by Yanika Pobegailo ("Licensor"). Licensor grants you a non-exclusive, non-transferable, revocable, worldwide license to use the Application for personal or internal business purposes. By continuing to use the Application after the Terms banner is displayed, you accept these Terms.
+            </p>
+
+            <h3>§2. Restrictions</h3>
+            <p class="small">You may NOT:</p>
+            <ul class="small">
+                <li>reverse engineer, decompile, or disassemble the Application;</li>
+                <li>use the Application, its output, or any of its materials for training, development, or improvement of any generative AI, machine learning, or neural network systems without separate written permission from the Licensor;</li>
+                <li>redistribute, sublicense, rent, lease, or sell the Application or its underlying 3D model as a standalone product;</li>
+                <li>remove or alter any copyright, license, or attribution notices.</li>
+            </ul>
+
+            <h3>§3. Intellectual Property</h3>
+            <p class="small">
+                The Application, its source code, design, and the underlying 3D skull model are the intellectual property of the Licensor.
+            </p>
+            <p class="small">
+                The Application and the book «Концептуальный портрет: создание образа» are two separate products created by the same author.
+            </p>
+            <p class="small">
+                The book is licensed to the public under CC BY-NC 4.0. This EULA does not grant any rights to the book. Conversely, the book's license does not grant any rights to the Application. These licenses are independent of each other.
+            </p>
+
+            <h3>§4. Export Rights</h3>
+            <p class="small">
+                You own the results you create using the Application (exported GLB files, PNG images, JSON presets). However, the Application and its base 3D model remain the Licensor's property. You may NOT redistribute the base 3D model as a standalone product or as part of a competing tool. Commercial use of exported results is permitted.
+            </p>
+
+            <h3>§5. Age Restriction</h3>
+            <p class="small">
+                The Application is not intended for individuals under 13 years of age (USA, COPPA) or under 16 years of age (EU, GDPR-K). By using the Application, you confirm that you meet the applicable age requirement in your jurisdiction.
+            </p>
+
+            <h3>§6. Privacy</h3>
+            <p class="small">
+                The Application stores your slider presets locally in your browser (localStorage). See our <a href="#" role="button" onclick="closeModal('modal-terms');openModal('modal-privacy');return false;">Privacy Policy</a> for details.
+            </p>
+
+            <h3>§7. Governing Law</h3>
+            <p class="small">
+                These Terms are governed by the laws of Switzerland, excluding its conflict-of-law rules. Any disputes shall be submitted to the competent court at the User's location.
+            </p>
+
+            <h3>§8. Contact</h3>
+            <p class="small">
+                For licensing requests, permissions, or questions:<br>
+                <a href="mailto:yanikapobegailo@gmail.com">yanikapobegailo@gmail.com</a>
+            </p>
+        </div>
+        <div class="modal-actions">
+            <button class="btn" onclick="closeModal('modal-terms')">Close</button>
+        </div>
+    </div>
+</div>
+
+<!-- ═══ PRIVACY MODAL ═══ -->
+<div class="modal" id="modal-privacy">
+    <div class="modal-box">
+        <div class="modal-title">Privacy Policy</div>
+        <div class="modal-sub">Data protection disclosure · v1.2 · 2027</div>
+        <div class="modal-body">
+            <p class="small"><strong>Last updated:</strong> 21 September 2026</p>
+            <hr>
+
+            <h3>§1. Who we are</h3>
+            <p class="small">
+                AskuGenerator is operated by Yanika Pobegailo ("we", "us"). Contact: <a href="mailto:yanikapobegailo@gmail.com">yanikapobegailo@gmail.com</a>.
+            </p>
+
+            <h3>§2. What data we collect</h3>
+            <p class="small">
+                We do <strong>not</strong> collect or store personal data on our servers. The Application runs entirely in your browser.
+            </p>
+
+            <h3>§3. Local storage</h3>
+            <p class="small">
+                The Application uses your browser's localStorage to save your slider presets between sessions. This data:
+            </p>
+            <ul class="small">
+                <li>is stored <strong>only on your device</strong>;</li>
+                <li>is <strong>never transmitted</strong> to us;</li>
+                <li>can be deleted at any time by clearing your browser's site data.</li>
+            </ul>
+
+            <h3>§4. Third-party resources</h3>
+            <p class="small">
+                Fonts are hosted locally on our domain. The only third-party resource is:
+            </p>
+            <ul class="small">
+                <li><strong>jsDelivr CDN</strong> (cdn.jsdelivr.net) — serves the Three.js library. Your IP address is transmitted to jsDelivr when the library loads. <strong>Planned migration to local hosting (v1.3)</strong> will remove this dependency.</li>
+            </ul>
+
+            <h3>§5. Your rights (GDPR / CCPA)</h3>
+            <p class="small">
+                Since we do not collect personal data on our servers, there is no data to access, rectify, or delete on our side. You retain full control over the data stored locally in your browser.
+            </p>
+
+            <h3>§6. Children</h3>
+            <p class="small">
+                The Application is not directed at children under 13 (USA) or under 16 (EU).
+            </p>
+
+            <h3>§7. Changes</h3>
+            <p class="small">
+                We may update this Privacy Policy from time to time.
+            </p>
+        </div>
+        <div class="modal-actions">
+            <button class="btn" onclick="closeModal('modal-privacy')">Close</button>
+        </div>
+    </div>
+</div>
+
+<script type="importmap">
+{
+    "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+
+const MODEL_URL = 'skull_final.glb';
+const STORAGE_KEY = 'asku_preset_current';
+const TERMS_KEY = 'asku_terms_accepted';
+const HIGHLIGHT_ENABLED = true;
+
+const PARAMS = [
+    { id: 'PARAM-001', morph: 'Morph_CephalicIndex',    label: 'Cephalic Index',    icon: 'sci', min: 65, max: 85, unit: '',
+      terms: [[75, 'dolichocephalic'], [80, 'mesocephalic'], [85, 'brachycephalic'], [999, 'hyperbrachycephalic']] },
+    { id: 'PARAM-002', morph: 'Morph_FacialIndex',      label: 'Facial Index',      icon: 'sci', min: 40, max: 60, unit: '',
+      terms: [[50, 'euryprosopic'], [55, 'mesoprosopic'], [60, 'leptoprosopic'], [999, 'hyperleptoprosopic']] },
+    { id: 'PARAM-003', morph: 'Morph_ZygomaticBreadth', label: 'Zygomatic Breadth', icon: 'sci', min: 125, max: 155, unit: ' mm', terms: null },
+    { id: 'PARAM-004', morph: 'Morph_GonialAngle',      label: 'Gonial Angle',      icon: 'art', min: 90, max: 130, unit: '°',
+      terms: [[105, 'sharp'], [118, 'medium'], [999, 'obtuse']] },
+    { id: 'PARAM-005', morph: 'Morph_BrowRidge',        label: 'Brow Ridge',        icon: 'art', min: 2.0, max: 5.5, unit: ' mm',
+      terms: [[3.0, 'flat'], [4.3, 'medium'], [999, 'prominent']] },
+    { id: 'PARAM-006', morph: 'Morph_ForeheadHeight',   label: 'Forehead Height',   icon: 'art', min: 60, max: 80, unit: ' mm',
+      terms: [[67, 'low'], [73, 'medium'], [999, 'high']] },
+    { id: 'PARAM-007', morph: 'Morph_OrbitalDepth',     label: 'Orbital Depth',     icon: 'art', min: 30, max: 45, unit: ' mm',
+      terms: [[35, 'shallow'], [40, 'medium'], [999, 'deep']] },
+    { id: 'PARAM-008', morph: 'Morph_NasalBreadth',     label: 'Nasal Breadth',     icon: 'sci', min: 20.4, max: 30.9, unit: ' mm', terms: null },
+    { id: 'PARAM-009', morph: 'Morph_NasalLength',      label: 'Nasal Length',      icon: 'sci', min: 40, max: 57.5, unit: ' mm', terms: null },
+    { id: 'PARAM-010', morph: 'Morph_Chin',             label: 'Chin',              icon: 'art', min: 0, max: 15, unit: ' mm',
+      terms: [[5, 'receding'], [10, 'medium'], [999, 'projecting']] },
+];
+
+const TOOLTIPS = {
+    sci: {
+        'PARAM-001': 'Cephalic Index = XCB / GOL × 100.\nClassification after Martin (1928) / Howells (1973).',
+        'PARAM-002': 'Facial Index = NPH / ZYB × 100 (upper facial index).\nClassification after Garson (1886) / Wilder (1920).',
+        'PARAM-003': 'Zygomatic Breadth = ZYB (mm).\nHowells 1973 / Pietrusewsky — measured parameter.',
+        'PARAM-008': 'Nasal Breadth = NLB (mm).\nHowells 1973 / Pietrusewsky — measured parameter.',
+        'PARAM-009': 'Nasal Length = NLH (mm).\nHowells 1973 / Pietrusewsky — measured parameter.',
+    },
+    art: {
+        'PARAM-004': 'Gonial Angle (°).\nArtistic estimate.',
+        'PARAM-005': 'Brow Ridge (mm). Calibrated against GLS in Howells 1973.\nArtistic scale with scientific anchoring.',
+        'PARAM-006': 'Forehead Height (mm). Mapped to BBH vault height.\nArtistic estimate.',
+        'PARAM-007': 'Orbital Depth (mm).\nArtistic estimate.',
+        'PARAM-010': 'Chin Projection (mm). Mapped to SYMHT.\nArtistic estimate.',
+    },
+};
+
+// ═══════════════════════════════════════════════════════════════
+// ПРЕСЕТЫ — 14 архетипов (9 Howells + 5 Pietrusewsky)
+// Порядок: [Cephalic(CI), Facial(FI), Zygomatic(ZYB), Gonial, Brow(GLS), 
+//           Forehead(BBH), Orbital, NasalW(NLB), NasalL(NLH), Chin(SYMHT)]
+// ═══════════════════════════════════════════════════════════════
+const PRESETS = {
+    // ─── База Howells (001–009) ───
+    hunter:        { name: 'Hunter',        color: '#c8862a', values: [51, 56, 31, 50, 60, 39, 50, 48, 68, 44] },
+    survivor:      { name: 'Survivor',      color: '#6a8a4a', values: [100, 58, 64, 50, 24, 52, 50, 76, 97, 44] },
+    wanderer:      { name: 'Wanderer',      color: '#5a7a9a', values: [22, 37, 39, 50, 96, 36, 50, 71, 55, 44] },
+    cultist:       { name: 'Cultist',       color: '#8a4a7a', values: [69, 54, 53, 50, 42, 48, 50, 64, 83, 44] },
+    knight:        { name: 'Knight',        color: '#8a8a9a', values: [84, 50, 35, 50, 45, 34, 50, 48, 67, 44] },
+    shaman:        { name: 'Shaman',        color: '#7a8a5a', values: [51, 43, 46, 50, 64, 62, 50, 70, 63, 44] },
+    sage:          { name: 'Sage',          color: '#5a8a9a', values: [31, 57, 49, 50, 37, 61, 50, 31, 81, 44] },
+    firstborn:     { name: 'Firstborn',     color: '#9a8a5a', values: [30, 43, 37, 50, 79, 48, 50, 70, 48, 44] },
+    warden:        { name: 'Warden',        color: '#6a6a8a', values: [57, 57, 27, 50, 37, 50, 50, 47, 65, 44] },
+
+    // ─── База Pietrusewsky (010–014) ───
+    warlock:       { name: 'Warlock',       color: '#8a2a2a', values: [45, 57, 33, 50, 50, 53, 50, 44, 86, 50] },
+    hermit:        { name: 'Hermit',        color: '#4a6a5a', values: [18, 49, 25, 50, 50, 45, 50, 68, 63, 67] },
+    drifter:       { name: 'Drifter',       color: '#7a6a4a', values: [81, 61, 32, 50, 50, 60, 50, 44, 74, 50] },
+    archer:        { name: 'Archer',        color: '#4a7a5a', values: [51, 56, 18, 50, 50, 43, 50, 39, 57, 33] },
+    berserker:     { name: 'Berserker',     color: '#8a4a2a', values: [79, 69, 55, 50, 50, 40, 50, 58, 94, 67] }
+};
+
+function iconSVG(type) {
+    const color = type === 'sci' ? '#5a7a9a' : '#b8552a';
+    return `<svg width="20" height="20" viewBox="0 0 16 16" style="color: ${color}">
+        <use href="#icon-crosshair"></use>
+    </svg>`;
+}
+
+let scene, camera, renderer, controls, skullMesh, morphDict;
+let currentPreset = null;
+let currentValues = [50, 50, 50, 50, 50, 50, 50, 50, 50, 50];
+let hasRegionId = false;
+let skullMaterial = null;
+let dustParticles = null;
+let dustParticlesBig = null;
+
+const canvas = document.getElementById('three-canvas');
+const viewportWrap = canvas.parentElement;
+const loadingOverlay = document.getElementById('viewport-loading');
+const loadingText = document.getElementById('loading-text');
+const cursorGlow = document.getElementById('cursor-glow');
+
+window.openModal = (id) => document.getElementById(id).classList.add('open');
+window.closeModal = (id) => document.getElementById(id).classList.remove('open');
+
+function initCursorGlow() {
+    let glowX = window.innerWidth / 2, glowY = window.innerHeight / 2;
+    let curX = glowX, curY = glowY;
+    let active = false;
+
+    document.addEventListener('mousemove', (e) => {
+        curX = e.clientX; curY = e.clientY;
+        if (!active) {
+            cursorGlow.classList.add('active');
+            active = true;
+        }
+    });
+    document.addEventListener('mouseleave', () => {
+        cursorGlow.classList.remove('active');
+        active = false;
+    });
+
+    function animateGlow() {
+        glowX += (curX - glowX) * 0.15;
+        glowY += (curY - glowY) * 0.15;
+        cursorGlow.style.left = glowX + 'px';
+        cursorGlow.style.top = glowY + 'px';
+        requestAnimationFrame(animateGlow);
+    }
+    animateGlow();
+}
+
+function initThree() {
+    const w = viewportWrap.clientWidth;
+    const h = viewportWrap.clientHeight;
+
+    scene = new THREE.Scene();
+
+    camera = new THREE.PerspectiveCamera(38, w / h, 0.01, 10);
+    camera.position.set(0.10, 0.04, 0.40);
+    camera.lookAt(0, 0, 0);
+
+    renderer = new THREE.WebGLRenderer({
+        canvas, antialias: true,
+        preserveDrawingBuffer: true, alpha: true,
+    });
+    renderer.setSize(w, h);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setClearColor(0x000000, 0);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.10;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+    scene.add(new THREE.AmbientLight(0x44352a, 0.30));
+
+    const key = new THREE.DirectionalLight(0xffcc99, 2.6);
+    key.position.set(3, 2, 4);
+    scene.add(key);
+
+    const fill = new THREE.DirectionalLight(0x6688aa, 0.35);
+    fill.position.set(-3, 1, -2);
+    scene.add(fill);
+
+    const rim = new THREE.DirectionalLight(0x6688aa, 1.4);
+    rim.position.set(-2.5, 1.2, -3);
+    scene.add(rim);
+
+    const rim2 = new THREE.DirectionalLight(0x8aa8c5, 0.6);
+    rim2.position.set(2.5, 0.8, -3);
+    scene.add(rim2);
+
+    controls = new OrbitControls(camera, canvas);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.08;
+    controls.autoRotate = true;
+    controls.autoRotateSpeed = 0.6;
+    controls.minDistance = 0.18;
+    controls.maxDistance = 0.8;
+    controls.target.set(0, 0, 0);
+
+    createDustParticles();
+
+    const loader = new GLTFLoader();
+    loader.load(MODEL_URL, onModelLoaded, onModelProgress, onModelError);
+
+    window.addEventListener('resize', onResize);
+    onResize();
+    animate();
+    document.body.classList.add('loaded');
+}
+
+// ═══ ПЫЛИНКИ — 2 слоя, 80 частиц всего ═══
+function createDustParticles() {
+    dustParticlesBig = buildDustLayer({
+        count: 30, size: 0.0028, opacity: 0.28,
+        spread: 0.9, velocity: 0.00012, color: 0xdac09a,
+    });
+    scene.add(dustParticlesBig);
+
+    dustParticles = buildDustLayer({
+        count: 50, size: 0.0014, opacity: 0.20,
+        spread: 0.75, velocity: 0.00007, color: 0xb8c8d8,
+    });
+    scene.add(dustParticles);
+}
+
+function buildDustLayer({ count, size, opacity, spread, velocity, color }) {
+    const positions = new Float32Array(count * 3);
+    const velocities = new Float32Array(count * 3);
+
+    for (let i = 0; i < count; i++) {
+        positions[i * 3]     = (Math.random() - 0.5) * spread * 2;
+        positions[i * 3 + 1] = (Math.random() - 0.5) * spread * 2;
+        positions[i * 3 + 2] = (Math.random() - 0.5) * spread;
+
+        velocities[i * 3]     = (Math.random() - 0.5) * velocity;
+        velocities[i * 3 + 1] = (Math.random() - 0.5) * velocity + velocity * 0.5;
+        velocities[i * 3 + 2] = (Math.random() - 0.5) * velocity * 0.5;
+    }
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geo.userData.velocities = velocities;
+    geo.userData.spread = spread;
+
+    const mat = new THREE.PointsMaterial({
+        color, size,
+        sizeAttenuation: true,
+        transparent: true,
+        opacity,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+    });
+
+    return new THREE.Points(geo, mat);
+}
+
+function updateDustLayer(points) {
+    if (!points) return;
+    const positions = points.geometry.attributes.position.array;
+    const velocities = points.geometry.userData.velocities;
+    const spread = points.geometry.userData.spread;
+
+    for (let i = 0; i < positions.length; i += 3) {
+        positions[i]     += velocities[i];
+        positions[i + 1] += velocities[i + 1];
+        positions[i + 2] += velocities[i + 2];
+
+        if (positions[i] > spread) positions[i] = -spread;
+        if (positions[i] < -spread) positions[i] = spread;
+        if (positions[i + 1] > spread) positions[i + 1] = -spread;
+        if (positions[i + 1] < -spread) positions[i + 1] = spread;
+        if (positions[i + 2] > spread * 0.5) positions[i + 2] = -spread * 0.5;
+        if (positions[i + 2] < -spread * 0.5) positions[i + 2] = spread * 0.5;
+    }
+    points.geometry.attributes.position.needsUpdate = true;
+}
+
+function updateDustParticles() {
+    updateDustLayer(dustParticles);
+    updateDustLayer(dustParticlesBig);
+}
+
+function onModelLoaded(gltf) {
+    gltf.scene.traverse((child) => {
+        if (child.isMesh && child.morphTargetInfluences && child.morphTargetInfluences.length > 0) {
+            skullMesh = child;
+        }
+    });
+
+    if (!skullMesh) {
+        loadingText.textContent = 'Model loaded, but no morph targets found.';
+        return;
+    }
+
+    morphDict = skullMesh.morphTargetDictionary;
+    console.log('Morph targets in .glb:', Object.keys(morphDict));
+
+    // ═══ region_id: поддержка обоих имён (glTF spec требует префикс _ для custom attrs) ═══
+    const regionAttr = skullMesh.geometry.attributes._REGION_ID || skullMesh.geometry.attributes.region_id;
+    hasRegionId = !!regionAttr;
+    if (regionAttr && !skullMesh.geometry.attributes.region_id) {
+        skullMesh.geometry.attributes.region_id = regionAttr;
+        console.log('Mapped _REGION_ID → region_id alias');
+    }
+    console.log('Has region_id attribute:', hasRegionId);
+    console.log('Available attributes:', Object.keys(skullMesh.geometry.attributes));
+
+    if (HIGHLIGHT_ENABLED && hasRegionId) {
+        skullMaterial = createHighlightMaterial();
+    } else {
+        skullMaterial = new THREE.MeshStandardMaterial({
+            color: 0xd4c4b0, roughness: 0.85, metalness: 0.0, flatShading: false,
+        });
+    }
+    skullMesh.material = skullMaterial;
+
+    // ═══ ЦЕНТРИРОВАНИЕ ═══
+    const box = new THREE.Box3().setFromObject(gltf.scene);
+    const center = box.getCenter(new THREE.Vector3());
+    gltf.scene.position.sub(center);
+    gltf.scene.updateMatrixWorld(true);
+
+    controls.target.set(0, 0, 0);
+    scene.add(gltf.scene);
+
+    // REFLECTION REMOVED — было createReflection()
+
+    loadingOverlay.classList.add('hidden');
+
+    loadFromStorage();
+    updateAllSliderDisplays();
+    applyAllMorphs();
+    updateHighlight();
+}
+
+function onModelProgress(event) {
+    if (event.total) {
+        const pct = Math.round((event.loaded / event.total) * 100);
+        loadingText.textContent = `Loading model · ${pct}%`;
+    }
+}
+
+function onModelError(err) {
+    console.error('GLB load error:', err);
+    loadingText.textContent = 'Failed to load model · check skull_final.glb';
+}
+
+function onResize() {
+    if (!viewportWrap || !renderer) return;
+    const w = viewportWrap.clientWidth;
+    const h = viewportWrap.clientHeight;
+    if (w === 0 || h === 0) return;
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    renderer.setSize(w, h);
+}
+
+function animate() {
+    requestAnimationFrame(animate);
+    controls.update();
+    updateDustParticles();
+    renderer.render(scene, camera);
+}
+
+function createHighlightMaterial() {
+    const mat = new THREE.MeshStandardMaterial({
+        color: 0xd4c4b0, roughness: 0.85, metalness: 0.0, flatShading: false,
+    });
+
+    mat.onBeforeCompile = (shader) => {
+        shader.uniforms.uHighlightColor = { value: new THREE.Color(0x000000) };
+        shader.uniforms.uHighlights = { value: new Float32Array(10) };
+        shader.uniforms.uHighlightStrength = { value: 0.0 };
+
+        shader.vertexShader = shader.vertexShader
+            .replace('#include <common>', `
+                #include <common>
+                attribute int region_id;
+                varying float vRegionId;
+            `)
+            .replace('#include <begin_vertex>', `
+                #include <begin_vertex>
+                vRegionId = float(region_id);
+            `);
+
+        shader.fragmentShader = shader.fragmentShader
+            .replace('#include <common>', `
+                #include <common>
+                uniform vec3 uHighlightColor;
+                uniform float uHighlights[10];
+                uniform float uHighlightStrength;
+                varying float vRegionId;
+            `)
+            .replace('#include <dithering_fragment>', `
+                int rid = int(vRegionId);
+                float hIntensity = 0.0;
+                if (rid >= 0 && rid < 10) {
+                    hIntensity = uHighlights[rid];
+                }
+                gl_FragColor.rgb = mix(
+                    gl_FragColor.rgb,
+                    uHighlightColor,
+                    hIntensity * uHighlightStrength
+                );
+                #include <dithering_fragment>
+            `);
+
+        mat.userData.shader = shader;
+    };
+
+    return mat;
+}
+
+function updateHighlight() {
+    if (!skullMaterial || !skullMaterial.userData.shader) return;
+    const shader = skullMaterial.userData.shader;
+
+    if (!currentPreset) {
+        shader.uniforms.uHighlightStrength.value = 0.0;
+        return;
+    }
+
+    const preset = PRESETS[currentPreset];
+    const presetColor = new THREE.Color(preset.color);
+    shader.uniforms.uHighlightColor.value.copy(presetColor);
+
+    const highlights = new Float32Array(10);
+    for (let i = 0; i < 10; i++) {
+        const deviation = Math.abs(currentValues[i] - 50) / 50;
+        highlights[i] = deviation;
+    }
+    shader.uniforms.uHighlights.value = highlights;
+    shader.uniforms.uHighlightStrength.value = 0.45;
+}
+
+function flashViewport(color) {
+    viewportWrap.style.setProperty('--flash-color', color + '44');
+    viewportWrap.classList.add('flash');
+    setTimeout(() => viewportWrap.classList.remove('flash'), 380);
+}
+
+function buildSliders() {
+    const container = document.getElementById('sliders');
+    container.innerHTML = '';
+
+    PARAMS.forEach((p, i) => {
+        const div = document.createElement('div');
+        div.className = 'slider';
+        const tooltip = p.icon === 'sci'
+            ? TOOLTIPS.sci[p.id]
+            : TOOLTIPS.art[p.id];
+
+        div.innerHTML = `
+            <div class="slider-head">
+                <span class="slider-label">
+                    <span class="tooltip-anchor">
+                        ${iconSVG(p.icon)}
+                        <span class="tooltip-text">${tooltip}</span>
+                    </span>
+                    ${p.label}
+                </span>
+                <span class="slider-value" id="val-${i}">—</span>
+            </div>
+            <div class="slider-track">
+                <input type="range" min="0" max="100" step="1" value="${currentValues[i]}"
+                    id="slider-${i}" role="slider"
+                    aria-valuemin="0" aria-valuemax="100" aria-valuenow="${currentValues[i]}"
+                    aria-label="${p.label}" />
+            </div>
+        `;
+        container.appendChild(div);
+
+        const slider = div.querySelector('input');
+        slider.addEventListener('mousedown', () => div.classList.add('dragging'));
+        slider.addEventListener('mouseup', () => div.classList.remove('dragging'));
+        slider.addEventListener('blur', () => div.classList.remove('dragging'));
+
+        slider.addEventListener('input', (e) => {
+            const v = parseInt(e.target.value, 10);
+            currentValues[i] = v;
+            applyMorph(i, v);
+            updateSliderDisplay(i);
+            slider.setAttribute('aria-valuenow', v);
+            currentPreset = null;
+            updatePresetButtons();
+            updateHighlight();
+            saveToStorageDebounced();
+        });
+
+        slider.addEventListener('dblclick', () => {
+            slider.value = 50;
+            currentValues[i] = 50;
+            applyMorph(i, 50);
+            updateSliderDisplay(i);
+            slider.setAttribute('aria-valuenow', 50);
+            saveToStorageDebounced();
+        });
+
+        slider.addEventListener('keydown', (e) => {
+            if (e.key === 'Home') { slider.value = 0; slider.dispatchEvent(new Event('input')); }
+            if (e.key === 'End')  { slider.value = 100; slider.dispatchEvent(new Event('input')); }
+        });
+    });
+
+    updateAllSliderDisplays();
+}
+
+function updateSliderDisplay(i) {
+    const p = PARAMS[i];
+    const uiVal = currentValues[i];
+    const real = p.min + (uiVal / 100) * (p.max - p.min);
+
+    let realStr;
+    if (p.unit === '°') realStr = `${real.toFixed(0)}°`;
+    else if (p.unit === ' mm') realStr = `${real.toFixed(1)} mm`;
+    else if (p.unit === '') realStr = real.toFixed(1);
+    else realStr = `${real.toFixed(1)}${p.unit}`;
+
+    let text = realStr;
+    if (p.terms) {
+        const term = getTerm(p.terms, real);
+        const ast = p.icon === 'art' ? '<span class="artistic-asterisk">*</span>' : '';
+        text = `${realStr} <span class="term">(${term})</span>${ast}`;
+    }
+    document.getElementById(`val-${i}`).innerHTML = text;
+}
+
+function getTerm(terms, value) {
+    for (const [threshold, term] of terms) {
+        if (value < threshold) return term;
+    }
+    return terms[terms.length - 1][1];
+}
+
+function updateAllSliderDisplays() {
+    PARAMS.forEach((_, i) => updateSliderDisplay(i));
+}
+
+function applyMorph(index, uiValue) {
+    if (!skullMesh || !morphDict) return;
+    const morphName = PARAMS[index].morph;
+    const morphIndex = morphDict[morphName];
+    if (morphIndex === undefined) return;
+    skullMesh.morphTargetInfluences[morphIndex] = uiValue / 100;
+}
+
+function applyAllMorphs() {
+    currentValues.forEach((v, i) => applyMorph(i, v));
+}
+
+function buildPresets() {
+    const container = document.getElementById('presets');
+    container.innerHTML = '';
+    Object.entries(PRESETS).forEach(([key, p]) => {
+        const btn = document.createElement('button');
+        btn.className = 'preset';
+        btn.dataset.key = key;
+        btn.textContent = p.name;
+        btn.addEventListener('click', (e) => {
+            const rect = btn.getBoundingClientRect();
+            const ripple = document.createElement('span');
+            ripple.className = 'ripple';
+            const size = Math.max(rect.width, rect.height);
+            ripple.style.width = ripple.style.height = size + 'px';
+            ripple.style.left = (e.clientX - rect.left - size / 2) + 'px';
+            ripple.style.top  = (e.clientY - rect.top  - size / 2) + 'px';
+            btn.appendChild(ripple);
+            setTimeout(() => ripple.remove(), 600);
+
+            applyPreset(key);
+            flashViewport(p.color);
+        });
+        container.appendChild(btn);
+    });
+}
+
+function applyPreset(key) {
+    const preset = PRESETS[key];
+    currentValues = [...preset.values];
+    currentPreset = key;
+
+    currentValues.forEach((v, i) => {
+        const el = document.getElementById(`slider-${i}`);
+        if (el) { el.value = v; el.setAttribute('aria-valuenow', v); }
+        applyMorph(i, v);
+        updateSliderDisplay(i);
+    });
+
+    updatePresetButtons();
+    updateHighlight();
+    saveToStorageDebounced();
+}
+
+function updatePresetButtons() {
+    document.querySelectorAll('.preset').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.key === currentPreset);
+    });
+}
+
+let storageTimer = null;
+function saveToStorageDebounced() {
+    clearTimeout(storageTimer);
+    storageTimer = setTimeout(saveToStorage, 500);
+}
+
+function saveToStorage() {
+    try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({
+            params: [...currentValues],
+            preset: currentPreset,
+        }));
+    } catch (e) {}
+}
+
+function loadFromStorage() {
+    try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return;
+        const data = JSON.parse(raw);
+        if (Array.isArray(data.params) && data.params.length === 10) {
+            currentValues = data.params;
+            currentPreset = data.preset || null;
+            currentValues.forEach((v, i) => {
+                const el = document.getElementById(`slider-${i}`);
+                if (el) { el.value = v; el.setAttribute('aria-valuenow', v); }
+            });
+            updatePresetButtons();
+        }
+    } catch (e) {}
+}
+
+function initTermsBanner() {
+    try {
+        const accepted = localStorage.getItem(TERMS_KEY);
+        if (!accepted) {
+            document.getElementById('terms-banner').classList.add('visible');
+        }
+    } catch (e) {}
+
+    document.getElementById('terms-accept').onclick = () => {
+        try { localStorage.setItem(TERMS_KEY, '1'); } catch (e) {}
+        document.getElementById('terms-banner').classList.remove('visible');
+    };
+}
+
+function exportPNG() {
+    if (!renderer || !skullMesh) return;
+    const origSize = new THREE.Vector2();
+    renderer.getSize(origSize);
+    const scale = 2;
+    renderer.setSize(origSize.x * scale, origSize.y * scale, false);
+    renderer.setPixelRatio(scale);
+    renderer.render(scene, camera);
+
+    const srcCanvas = renderer.domElement;
+    const outCanvas = document.createElement('canvas');
+    outCanvas.width = srcCanvas.width;
+    outCanvas.height = srcCanvas.height;
+    const ctx = outCanvas.getContext('2d');
+    ctx.fillStyle = '#0a0807';
+    ctx.fillRect(0, 0, outCanvas.width, outCanvas.height);
+    ctx.drawImage(srcCanvas, 0, 0);
+
+    ctx.font = `${11 * scale}px 'Cormorant Garamond', serif`;
+    ctx.fillStyle = 'rgba(120, 150, 180, 0.5)';
+    ctx.textAlign = 'right';
+    ctx.fillText('AskuGenerator', outCanvas.width - 16 * scale, outCanvas.height - 16 * scale);
+
+    const presetName = currentPreset || 'custom';
+    const ts = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+    const filename = `asku_${presetName}_${ts}.png`;
+
+    const a = document.createElement('a');
+    a.href = outCanvas.toDataURL('image/png');
+    a.download = filename;
+    a.click();
+
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(origSize.x, origSize.y, false);
+    renderer.render(scene, camera);
+}
+
+function exportGLB() {
+    if (!skullMesh) return;
+    const btn = document.getElementById('btn-export-glb');
+    btn.classList.add('loading');
+    btn.innerHTML = '<span class="btn-spinner"></span> Exporting…';
+    applyAllMorphs();
+    const exporter = new GLTFExporter();
+    const sceneToExport = skullMesh.parent || skullMesh;
+    exporter.parse(
+        sceneToExport,
+        (result) => {
+            const blob = new Blob([result], { type: 'application/octet-stream' });
+            const url = URL.createObjectURL(blob);
+            const presetName = currentPreset || 'custom';
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `asku_${presetName}.glb`;
+            a.click();
+            URL.revokeObjectURL(url);
+            btn.classList.remove('loading');
+            btn.textContent = 'Export GLB';
+        },
+        (error) => {
+            console.error('GLTF export error:', error);
+            alert('Failed to export GLB.');
+            btn.classList.remove('loading');
+            btn.textContent = 'Export GLB';
+        },
+        { binary: true, onlyVisible: true }
+    );
+}
+
+function savePreset() {
+    const data = {
+        version: '1.2', app: 'AskuGenerator',
+        saved: new Date().toISOString(),
+        preset_name: currentPreset || 'custom',
+        params: Object.fromEntries(PARAMS.map((p, i) => [p.id, currentValues[i]])),
+    };
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `asku_preset_${currentPreset || 'custom'}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+}
+
+function resetAll() {
+    currentValues = [50, 50, 50, 50, 50, 50, 50, 50, 50, 50];
+    currentPreset = null;
+    currentValues.forEach((v, i) => {
+        const el = document.getElementById(`slider-${i}`);
+        if (el) { el.value = v; el.setAttribute('aria-valuenow', v); }
+        applyMorph(i, v);
+        updateSliderDisplay(i);
+    });
+    updatePresetButtons();
+    updateHighlight();
+    saveToStorageDebounced();
+}
+
+function setupModals() {
+    document.getElementById('btn-about').onclick = () => openModal('modal-about');
+
+    document.querySelectorAll('.modal').forEach(m => {
+        m.addEventListener('click', (e) => {
+            if (e.target === m) m.classList.remove('open');
+        });
+    });
+
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+            document.querySelectorAll('.modal').forEach(m => m.classList.remove('open'));
+        }
+    });
+}
+
+document.getElementById('btn-export-png').onclick = exportPNG;
+document.getElementById('btn-export-glb').onclick = exportGLB;
+document.getElementById('btn-save-preset').onclick = savePreset;
+document.getElementById('btn-reset-all').onclick = resetAll;
+
+buildSliders();
+buildPresets();
+setupModals();
+initTermsBanner();
+initCursorGlow();
+initThree();
+</script>
+
+</body>
+</html>
